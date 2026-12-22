@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import { CustomerShell } from './components/CustomerShell'
 
@@ -12,6 +12,7 @@ import { Billing } from './pages/Billing'
 import { Dashboard } from './pages/Dashboard'
 import { Landing } from './pages/Landing'
 import { PricingPage } from './pages/Pricing'
+import { TokenPackages } from './pages/TokenPackages'
 import { StatusPage } from './pages/Status'
 
 
@@ -19,6 +20,7 @@ import { Models } from './pages/Models'
 import { Subscriptions } from './pages/Subscriptions'
 import { Playground } from './pages/Playground'
 import { Rpm } from './pages/Rpm'
+import { Cloud } from './pages/Cloud'
 
 const AdminAuth = lazy(() => import('./admin/AdminAuth').then((m) => ({ default: m.AdminAuth })))
 const AdminLayout = lazy(() => import('./admin/AdminLayout').then((m) => ({ default: m.AdminLayout })))
@@ -38,6 +40,7 @@ const AdminApiKeys = lazy(() => import('./admin/pages/AdminApiKeys').then((m) =>
 const AdminAuditLogs = lazy(() => import('./admin/pages/AdminAuditLogs').then((m) => ({ default: m.AdminAuditLogs })))
 const AdminLevels = lazy(() => import('./admin/pages/AdminLevels').then((m) => ({ default: m.AdminLevels })))
 const AdminEvent = lazy(() => import('./admin/pages/AdminEvent').then((m) => ({ default: m.AdminEvent })))
+const AdminCloud = lazy(() => import('./admin/pages/AdminCloud').then((m) => ({ default: m.AdminCloud })))
 
 import { UserAuth } from './auth/UserAuth'
 import { captureReferralFromUrl } from './auth/referral'
@@ -49,6 +52,7 @@ import {
   DevModelsChatPage,
   DevModelsConnectPage,
   DevModelsDecisionsPage,
+  DevMediaModelsPage,
   DevModelsMessagesPage,
   DevModelsOverviewPage,
   DevModelsResponsesPage,
@@ -85,13 +89,11 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/pricing" element={<PricingPage />} />
+          <Route path="/paket" element={<TokenPackages />} />
           <Route path="/login" element={<UserAuth variant="page" initialMode="login" />} />
           <Route path="/register" element={<UserAuth variant="page" initialMode="register" />} />
           <Route path="/ref" element={<ReferralLandingRedirect />} />
 
-          <Route path="/developers" element={<DevelopersLayout />}>
-            {developerChildRoutes()}
-          </Route>
           <Route path="/docs" element={<DevelopersLayout />}>
             {developerChildRoutes()}
           </Route>
@@ -112,6 +114,7 @@ export default function App() {
             <Route path="billing" element={<Billing />} />
             <Route path="rpm" element={<Rpm />} />
             <Route path="playground" element={<Playground />} />
+            <Route path="cloud" element={<Cloud />} />
             <Route path="status" element={<StatusPage />} />
           </Route>
 
@@ -261,6 +264,14 @@ export default function App() {
                     </Suspense>
                   }
                 />
+                <Route
+                  path="cloud"
+                  element={
+                    <Suspense fallback={<div className="admin-loading" style={{ minHeight: '40vh' }} />}>
+                      <AdminCloud />
+                    </Suspense>
+                  }
+                />
                 <Route path="*" element={<Navigate to="/admin" replace />} />
               </Route>
             </>
@@ -275,10 +286,9 @@ export default function App() {
   )
 }
 
-/** Unknown doc paths stay on the section the visitor opened. */
+/** Unknown doc paths stay on the docs overview. */
 function DeveloperSectionHome() {
-  const { pathname } = useLocation()
-  return <Navigate to={pathname.startsWith('/docs') ? '/docs' : '/developers'} replace />
+  return <Navigate to="/docs" replace />
 }
 
 function developerChildRoutes() {
@@ -295,6 +305,7 @@ function developerChildRoutes() {
       <Route path="models/responses" element={<DevModelsResponsesPage />} />
       <Route path="models/messages" element={<DevModelsMessagesPage />} />
       <Route path="models/decisions" element={<DevModelsDecisionsPage />} />
+      <Route path="models/media" element={<DevMediaModelsPage />} />
       <Route path="models/connect" element={<DevModelsConnectPage />} />
       <Route path="*" element={<DeveloperSectionHome />} />
     </>

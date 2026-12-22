@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useToast } from '../components/Toast'
 import { userApi, type SubscriptionPlanOption, type SubscriptionsResponse } from '../auth/userApi'
 import { formatFullTokenCount, formatTokenCount } from '../../shared/billing'
+import { formatIdr } from '../lib/currency'
 
 import './Subscriptions.css'
 
@@ -19,7 +20,7 @@ function formatCountdown(expiresAt: string, now: number) {
 }
 
 function money(usd: number) {
-  return Number.isInteger(usd) ? `$${usd}` : `$${usd.toFixed(2)}`
+  return formatIdr(usd)
 }
 
 function allowance(plan: SubscriptionPlanOption) {
@@ -89,11 +90,30 @@ export function Subscriptions() {
               ? `Expires in ${formatCountdown(access.expiresAt, now)}`
               : `Resets in ${access?.resetsAt ? formatCountdown(access.resetsAt, now) : '—'}`}
           </p>
+          {!subscribed && access ? (
+            <small className="subs-boost-note">
+              {access.boost.boosted
+                ? `${formatTokenCount(access.boostDailyTokens)}/day · balance unlocked`
+                : `${formatTokenCount(access.baseDailyTokens)}/day · balance Rp${access.boostMinBalanceIdr.toLocaleString('id-ID')} for 10M/day`}
+            </small>
+          ) : null}
         </div>
         <strong>
           {access?.unlimited ? 'Unlimited' : `${formatTokenCount(access?.remaining ?? 0)} left`}
         </strong>
       </section>
+
+      {data?.subscriptionBalance ? (
+        <div className="subs-pool-banner">
+          <span>
+            Subscription Balance <strong>{formatTokenCount(data.subscriptionBalance.totalTokens)}</strong> token Free
+          </span>
+          <small>
+            {formatTokenCount(data.subscriptionBalance.usedTokens)} used ·{' '}
+            {formatTokenCount(data.subscriptionBalance.remainingTokens)} left today
+          </small>
+        </div>
+      ) : null}
 
       <section className="subs-plan-grid" aria-label="Subscription plans">
         {plans.map((item) => {

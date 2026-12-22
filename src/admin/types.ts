@@ -29,6 +29,9 @@ export type AdminOverview = {
   stats: {
     users: number
     activeUsers: number
+    newToday?: number
+    newWeek?: number
+    newMonth?: number
     activeKeys: number
     requests: number
     revenueCents: number
@@ -45,11 +48,10 @@ export type AdminOverview = {
     >
   }
   usage: Array<{ day: string; requests: number; spend_tokens: number; free_tokens?: number; paid_tokens?: number }>
-  dailyReportRevenue?: {
-    totalRevenueUsd: number
+  topupsToday: {
+    count: number
+    totalUsd: number
     sinceIso: string
-    sol: number
-    cardUsd?: number
   }
   providerKeys?: ProviderKey[]
   activity: Array<{

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { userApi, type CustomerApiKey } from '../auth/userApi'
+import { formatUsdExact, usdFromTokens } from '../../shared/billing'
 import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
+import { track } from '../lib/analytics'
 
 import './ApiKeys.css'
 
@@ -38,6 +40,9 @@ function KeysPanel() {
   const [createOpen, setCreateOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<CustomerApiKey | null>(null)
   const [name, setName] = useState('')
+  const [limitInput, setLimitInput] = useState('')
+  const [limitTarget, setLimitTarget] = useState<CustomerApiKey | null>(null)
+  const [limitValue, setLimitValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null)
 
@@ -52,20 +57,56 @@ function KeysPanel() {
       .finally(() => setLoading(false))
   }, [refresh, toast])
 
+  function parseLimit(raw: string): number | null | 'invalid' {
+    const trimmed = raw.trim()
+    if (!trimmed) return null
+    const value = Number(trimmed)
+    if (!Number.isFinite(value) || value < 0) return 'invalid'
+    return value > 0 ? value : null
+  }
+
   async function createKey() {
+    const spendLimitDollars = parseLimit(limitInput)
+    if (spendLimitDollars === 'invalid') {
+      toast('Spend limit must be a positive USD amount', 'error')
+      return
+    }
     setBusy(true)
     try {
       const data = await userApi.createKey({
         name: name.trim() || 'Untitled key',
+        spendLimitDollars,
       })
       const newKeyWithSecret = { ...data.key, secret: data.secret }
       setKeys((prev) => [newKeyWithSecret, ...prev])
       setCreateOpen(false)
       setName('')
+      setLimitInput('')
       void navigator.clipboard?.writeText(data.secret)
+      track('api_key_created', { has_spend_limit: spendLimitDollars !== null })
       toast('API key created & copied to clipboard!')
     } catch (reason) {
       toast(reason instanceof Error ? reason.message : 'Could not create key', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveLimit() {
+    if (!limitTarget) return
+    const spendLimitDollars = parseLimit(limitValue)
+    if (spendLimitDollars === 'invalid') {
+      toast('Spend limit must be a positive USD amount', 'error')
+      return
+    }
+    setBusy(true)
+    try {
+      const data = await userApi.updateKeyLimit(limitTarget.id, spendLimitDollars)
+      setKeys((prev) => prev.map((key) => (key.id === data.key.id ? { ...key, ...data.key } : key)))
+      setLimitTarget(null)
+      toast(spendLimitDollars ? 'Spend limit updated' : 'Spend limit removed', 'info')
+    } catch (reason) {
+      toast(reason instanceof Error ? reason.message : 'Could not update limit', 'error')
     } finally {
       setBusy(false)
     }
@@ -87,14 +128,7 @@ function KeysPanel() {
   }
 
   function handleCopyKey(key: CustomerApiKey) {
-    if (!key.secret) {
-      // If secret is not available from current session, copy prefix
-      void navigator.clipboard?.writeText(key.prefix)
-      setCopiedKeyId(key.id)
-      setTimeout(() => setCopiedKeyId((cur) => (cur === key.id ? null : cur)), 1800)
-      toast('Prefix copied — create a new key if you lost the secret', 'info')
-      return
-    }
+    if (!key.secret) return
     void navigator.clipboard?.writeText(key.secret)
     setCopiedKeyId(key.id)
     setTimeout(() => setCopiedKeyId((cur) => (cur === key.id ? null : cur)), 1800)
@@ -158,31 +192,55 @@ function KeysPanel() {
                     <span className="key-meta-label">Last used</span>
                     <time>{key.lastUsedAt ? formatDate(key.lastUsedAt) : 'Never'}</time>
                   </div>
+                  <div className="key-meta-col">
+                    <span className="key-meta-label">Budget</span>
+                    <span>
+                      {key.spendLimitTokens
+                        ? `${formatUsdExact(usdFromTokens(key.spentTokens))} / ${formatUsdExact(usdFromTokens(key.spendLimitTokens))}`
+                        : 'No limit'}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="key-strip-actions">
+                  {key.secret ? (
+                    <button
+                      className="btn btn-secondary btn-sm key-action-copy"
+                      type="button"
+                      onClick={() => handleCopyKey(key)}
+                      title="Copy API key"
+                    >
+                      {copiedKeyId === key.id ? (
+                        <>
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                          </svg>
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  ) : null}
                   <button
-                    className="btn btn-secondary btn-sm key-action-copy"
+                    className="btn btn-ghost btn-sm key-action-limit"
                     type="button"
-                    onClick={() => handleCopyKey(key)}
-                    title="Copy API key"
+                    disabled={busy}
+                    onClick={() => {
+                      setLimitTarget(key)
+                      setLimitValue(
+                        key.spendLimitTokens ? String(usdFromTokens(key.spendLimitTokens)) : '',
+                      )
+                    }}
+                    title="Set spend limit"
                   >
-                    {copiedKeyId === key.id ? (
-                      <>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                        </svg>
-                        <span>Copy</span>
-                      </>
-                    )}
+                    Limit
                   </button>
                   <button
                     className="btn btn-ghost btn-sm key-action-delete"
@@ -234,6 +292,79 @@ function KeysPanel() {
               autoFocus
             />
             <span className="field-hint">You will be able to copy the secret immediately after creation.</span>
+          </div>
+          <div className="field">
+            <label htmlFor="key-limit">Monthly spend limit (USD, optional)</label>
+            <input
+              id="key-limit"
+              className="input key-modal-input"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              placeholder="e.g. 5 — leave empty for no limit"
+              value={limitInput}
+              onChange={(e) => setLimitInput(e.target.value)}
+            />
+            <span className="field-hint">
+              Requests with this key stop with a 402 error once the limit is reached. The key is a
+              hard cap, independent of your wallet balance.
+            </span>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={!!limitTarget}
+        onClose={() => !busy && setLimitTarget(null)}
+        title="Spend limit"
+        description={
+          limitTarget
+            ? `Cap total spend for “${limitTarget.name}”. Leave empty to remove the limit.`
+            : undefined
+        }
+        panelClassName="key-modal-panel"
+        footer={
+          <>
+            <button
+              className="btn btn-secondary btn-sm key-modal-cancel"
+              type="button"
+              disabled={busy}
+              onClick={() => setLimitTarget(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn btn-primary btn-sm key-modal-submit"
+              type="button"
+              disabled={busy}
+              onClick={() => void saveLimit()}
+            >
+              {busy ? 'Saving…' : 'Save limit'}
+            </button>
+          </>
+        }
+      >
+        <div className="form-stack key-modal-form">
+          <div className="field">
+            <label htmlFor="key-limit-edit">Limit (USD)</label>
+            <input
+              id="key-limit-edit"
+              className="input key-modal-input"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              placeholder="No limit"
+              value={limitValue}
+              onChange={(e) => setLimitValue(e.target.value)}
+              autoFocus
+            />
+            {limitTarget ? (
+              <span className="field-hint">
+                Already spent with this key: {formatUsdExact(usdFromTokens(limitTarget.spentTokens))}
+              </span>
+            ) : null}
           </div>
         </div>
       </Modal>

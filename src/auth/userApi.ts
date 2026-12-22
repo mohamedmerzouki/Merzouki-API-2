@@ -100,6 +100,11 @@ export const userApi = {
     }),
   revokeKey: (id: string) =>
     request<{ ok: boolean }>(`/api/user/keys/${id}/revoke`, { method: 'POST' }),
+  updateKeyLimit: (id: string, spendLimitDollars: number | null) =>
+    request<{ key: CustomerApiKey }>(`/api/user/keys/${id}/limit`, {
+      method: 'PATCH',
+      body: JSON.stringify({ spendLimitDollars }),
+    }),
 
   models: () =>
     request<{ models: CustomerModel[] }>('/api/user/models'),
@@ -114,8 +119,23 @@ export const userApi = {
     return request<CustomerUsageResponse>(`/api/user/usage${qs ? `?${qs}` : ''}`)
   },
 
+  tokenPackages: () => request<{ packages: UserTokenPackage[] }>('/api/user/packages'),
+  purchaseTokenPackage: (body: { groupKey: string; tierKey: string }) =>
+    request<{ ok: boolean; package: UserTokenPackage; packages: UserTokenPackage[] }>(
+      '/api/user/packages/purchase',
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+
   billingConfig: () => request<BillingConfig>('/api/user/billing/config'),
   billingPayments: () => request<{ payments: BillingPayment[] }>('/api/user/billing/payments'),
+  poketoPayments: () => request<{ payments: PoketoPayment[] }>('/api/user/billing/poketo'),
+  createPoketoTopup: (amountIdr: number) =>
+    request<{ payment: PoketoPayment }>('/api/user/billing/poketo', {
+      method: 'POST',
+      body: JSON.stringify({ amountIdr }),
+    }),
+  poketoPayment: (id: string) =>
+    request<{ payment: PoketoPayment }>(`/api/user/billing/poketo/${encodeURIComponent(id)}`),
   createTopup: (amountDollars: number) =>
     request<{ ok: boolean; paymentId: string; invoiceUrl: string; amountCents: number }>(
       '/api/user/billing/topup',
@@ -333,6 +353,7 @@ export type CustomerStats = {
   hasTopup?: boolean
   telegramVerified?: boolean
   freeTier: SubscriptionAccess
+  subscriptionBalance?: SubscriptionBalance
   weekly: Array<{ day: string; spend_tokens: number; requests: number }>
   recent: Array<{
     id: string
@@ -348,6 +369,21 @@ export type CustomerStats = {
   }>
 }
 
+export type UserTokenPackage = {
+  id: string
+  groupKey: string
+  groupTitle: string
+  packageLabel: string
+  tierKey: string
+  amountIdr: number
+  tokenQuota: number
+  tokensUsed: number
+  tokensReserved: number
+  remaining: number
+  status: 'active' | 'depleted'
+  createdAt: string
+}
+
 export type BillingConfig = {
   minTopupCents: number
   presets: number[]
@@ -356,6 +392,10 @@ export type BillingConfig = {
   method: string
   provider: string | null
   tokensPerUsd: number
+  idrPerUsd?: number
+  minTopupIdr?: number
+  maxTopupIdr?: number
+  presetsIdr?: number[]
   promoBoost?: {
     bonusPct: number
     target: string
@@ -364,6 +404,24 @@ export type BillingConfig = {
   card?: {
     enabled: boolean
   }
+  poketo?: {
+    enabled: boolean
+    environment: 'sandbox' | 'live' | null
+    webhookReady: boolean
+  }
+}
+
+export type PoketoPayment = {
+  id: string
+  amountIdr: number
+  creditsUsdCents: number
+  bonusUsdCents: number
+  status: string
+  paymentUrl: string | null
+  paymentMethod: string | null
+  createdAt: string
+  expiresAt: string
+  creditedAt: string | null
 }
 
 export type BillingPayment = {
@@ -424,6 +482,10 @@ export type SubscriptionAccess = {
   planLabel: string
   expiresAt: string | null
   resetsAt: string | null
+  baseDailyTokens: number
+  boostDailyTokens: number
+  boostMinBalanceIdr: number
+  boost: { boosted: boolean; balanceIdr: number }
 }
 
 export type SubscriptionPlanKey = 'day1' | 'day7' | 'day14' | 'day30'
@@ -481,10 +543,17 @@ export type SubscriptionHistoryEntry = {
   createdAt: string
 }
 
+export type SubscriptionBalance = {
+  totalTokens: number
+  usedTokens: number
+  remainingTokens: number
+}
+
 export type SubscriptionsResponse = {
   access: SubscriptionAccess
   subscription: SubscriptionRecord | null
   freeDailyTokens: number
+  subscriptionBalance?: SubscriptionBalance
   resetsAt: string
   rpmFree?: number
   rpmSubscription?: number

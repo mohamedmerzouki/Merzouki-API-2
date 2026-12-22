@@ -10,8 +10,8 @@ export type PublicBrand = {
 }
 
 const FALLBACK: PublicBrand = {
-  name: 'Gateway',
-  slug: 'gateway',
+  name: 'Tokenation',
+  slug: 'tokenation',
   siteUrl: typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:5173',
   apiBaseUrl: 'http://127.0.0.1:8787/v1',
   apiOrigin: 'http://127.0.0.1:8787',
@@ -52,7 +52,7 @@ export function siteHost() {
 
 export function applyDocumentBrand(brand: PublicBrand = current) {
   if (typeof document === 'undefined') return
-  const suffix = document.title.includes('—') ? document.title.slice(document.title.indexOf('—')) : '— One API for every model'
+  const suffix = document.title.includes('—') ? document.title.slice(document.title.indexOf('—')) : '— Satu API, semua model'
   document.title = `${brand.name} ${suffix}`.replace(/\s+/g, ' ').trim()
   const site = document.querySelector('meta[property="og:site_name"]')
   if (site) site.setAttribute('content', brand.name)
@@ -67,7 +67,7 @@ export function loadBrand() {
       if (!data.name || !data.apiBaseUrl || !data.siteUrl) throw new Error('incomplete brand')
       current = {
         name: data.name,
-        slug: data.slug || data.name.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'gateway',
+        slug: data.slug || data.name.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'tokenation',
         siteUrl: data.siteUrl,
         apiBaseUrl: data.apiBaseUrl,
         apiOrigin: data.apiOrigin || data.apiBaseUrl.replace(/\/v1$/, ''),

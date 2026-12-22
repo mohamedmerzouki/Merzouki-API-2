@@ -4,24 +4,20 @@ import { BrandName } from '../components/BrandName'
 import './PublicChrome.css'
 
 /** Minimal marketing chrome for public SEO pages (logged-out). */
-export function PublicChrome({ children, newTab = true }: { children: ReactNode; newTab?: boolean }) {
+export function PublicChrome({ children }: { children: ReactNode }) {
   const onPricing = useLocation().pathname === '/pricing'
-  const item = (to: string, label: ReactNode, className?: string) =>
-    newTab ? (
-      <a className={className} href={to} target="_blank" rel="noreferrer">
-        {label}
-      </a>
-    ) : (
-      <Link className={className} to={to}>
-        {label}
-      </Link>
-    )
+  const item = (to: string, label: ReactNode, className?: string) => (
+    <Link className={className} to={to}>
+      {label}
+    </Link>
+  )
 
   return (
     <div className="pub-chrome">
       <header className="pub-topbar">
         {item('/', <><img src="/brand/mark.png" alt="" width={28} height={28} /><strong><BrandName /></strong></>, 'pub-brand')}
         <nav className="pub-nav" aria-label="Public">
+          {item('/paket', 'Paket Token')}
           {onPricing ? null : item('/pricing', 'Pricing')}
           {item('/models', 'Models')}
           {item('/docs', 'Documentation')}
